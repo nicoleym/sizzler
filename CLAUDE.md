@@ -28,6 +28,27 @@ For request N:
 
 The user then approves or presses "Not right". "Not right" reverts the change from the undo record, so never skip the snap and seal steps.
 
+## Commits
+
+The film and the editor are separate git repos. Commit them separately, and only when the user asks.
+
+- **Film content** (scenes, timings, copy, styles) lives in the film's own project, the `root` in its `film.json`. Commit it there, on that project's branch.
+- **The editor** (`src/`, `sizzler.mjs`, `inbox.mjs`, `undo.sh`, `thumbs.mjs`) and **each film's adapter** (`films/<id>/film.json`, `film.jsx`, `film.css`) live in this repo. Commit them here.
+- `films/*/requests.json`, `films/*/.undo/` and `films/*/thumbs/` are ignored on purpose. Never commit them.
+
+Before committing film content:
+
+1. Check the inbox for requests that are still `ready` or `working`. Their changes are already in the film's files. Do not commit until each is approved or sent back, or say which unreviewed changes the commit would include.
+2. Changes made from the chat have no Ready / Not right review. Snap and seal them under a `chat<N>` id so they can still be reverted, and name them when asked to commit.
+3. Never run `git stash`, `git checkout -- <file>`, `git reset` or anything else that rewrites the film's working tree while the editor is open: it would drop changes the user is reviewing and break the undo records.
+
+Before committing here:
+
+1. When a note changes a scene's length, on-screen copy or what happens in it, update that scene's `meta` in `films/<id>/film.jsx` in the same pass (not on approval), and put it back if the change is sent back. A stale `dur` makes the playhead and loop disagree with the film.
+2. Keep adapter changes and editor changes in separate commits, so an editor fix can be read without a film's details in it.
+
+Write commit messages that say what changed in the film or the editor in plain words, not request numbers: the request history is local and is not in the repo.
+
 ## Scope
 
 Editor notes are for cuts, reordering, and small fixes to one scene or transition. Thematic changes and rendering happen in the main conversation, not through the inbox. If a note asks for one, say so in the reply and take it up with the user directly.
