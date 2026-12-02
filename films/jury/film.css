@@ -1,0 +1,9 @@
+/* How the Jury visual sits in Sizzler's monitor: it normally takes its size
+ * from the site's folder view, so here it is told to fill the box it is given. */
+.ed-player .work-visual {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  aspect-ratio: auto;
+}

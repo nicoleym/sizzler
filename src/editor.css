@@ -1,0 +1,765 @@
+/* Sizzler: a monitor over a timeline, bin on the left, inspector on the
+ * right. Dark, so the film is the brightest thing on screen. The film's frame
+ * shape comes from its adapter as --stage-w and --stage-h. */
+
+:root {
+  --ed-bg: #131416;
+  --ed-panel: #1b1d20;
+  --ed-raised: #26292d;
+  --ed-line: #33373c;
+  --ed-ink: #eceef0;
+  --ed-soft: #9aa1a9;
+  --ed-accent: #5ad1c4;
+  --ed-note: #ffd866;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--ed-bg);
+  color: var(--ed-ink);
+  font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  overflow: hidden;
+}
+
+.ed {
+  display: grid;
+  grid-template: 48px minmax(0, 1fr) 232px / 220px minmax(0, 1fr) 300px;
+  grid-template-areas:
+    "top top top"
+    "bin stage inspector"
+    "timeline timeline inspector";
+  height: 100%;
+  gap: 1px;
+  background: var(--ed-line);
+}
+
+.ed > * {
+  background: var(--ed-panel);
+  min-width: 0;
+  min-height: 0;
+}
+
+.ed button,
+.ed input,
+.ed textarea {
+  font: inherit;
+  color: inherit;
+}
+
+.ed button {
+  background: var(--ed-raised);
+  border: 1px solid var(--ed-line);
+  border-radius: 6px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+.ed button:hover:not(:disabled) {
+  border-color: var(--ed-soft);
+}
+
+.ed button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.ed button.is-on {
+  border-color: var(--ed-accent);
+  color: var(--ed-accent);
+}
+
+.ed .ed-primary {
+  background: var(--ed-accent);
+  border-color: var(--ed-accent);
+  color: #06201d;
+  font-weight: 600;
+}
+
+.ed :focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: 1px;
+}
+
+.ed h1,
+.ed h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ed-hint {
+  margin: 0;
+  color: var(--ed-soft);
+  font-size: 12px;
+}
+
+.ed label {
+  display: block;
+  margin: 12px 0 4px;
+  color: var(--ed-soft);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ed input,
+.ed textarea {
+  width: 100%;
+  background: var(--ed-bg);
+  border: 1px solid var(--ed-line);
+  border-radius: 6px;
+  padding: 7px 9px;
+  resize: vertical;
+}
+
+/* top bar */
+
+.ed-top {
+  grid-area: top;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 14px;
+}
+
+.ed-top__meta {
+  color: var(--ed-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.ed-top__said {
+  margin-left: auto;
+  color: var(--ed-accent);
+}
+
+/* bin */
+
+.ed-bin {
+  grid-area: bin;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  overflow-y: auto;
+}
+
+.ed-bin.is-target {
+  outline: 2px dashed var(--ed-accent);
+  outline-offset: -6px;
+}
+
+.ed-bin__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ed .ed-binclip {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 8px 5px 5px;
+  text-align: left;
+  cursor: grab;
+}
+
+.ed-binclip__thumb {
+  width: 34px;
+  height: 52px;
+  border-radius: 4px;
+  background: var(--ed-bg) center / cover no-repeat;
+}
+
+.ed-binclip__dur {
+  color: var(--ed-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.ed .ed-binclip.is-selected {
+  border-color: var(--ed-accent);
+}
+
+
+/* stage */
+
+.ed-stage {
+  container-type: size;
+  grid-area: stage;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+}
+
+.ed-monitor {
+  /* As tall as the stage allows, less the transport row under it. */
+  flex: none;
+  height: min(100cqh - 46px, 100cqw * var(--stage-h) / var(--stage-w));
+  aspect-ratio: var(--stage-w) / var(--stage-h);
+  background: var(--ground, #fff);
+  border-radius: 10px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+}
+
+
+.ed-monitor .ed-hint {
+  color: #555;
+}
+
+.ed-transport {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ed-time {
+  min-width: 11em;
+  text-align: right;
+  color: var(--ed-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+/* inspector */
+
+.ed-inspector {
+  grid-area: inspector;
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+  overflow-y: auto;
+}
+
+.ed-inspector__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ed-inspector__head h2 {
+  font-size: 18px;
+}
+
+.ed-inspector__head span {
+  color: var(--ed-soft);
+  font-size: 12px;
+}
+
+.ed-what {
+  margin: 10px 0 0;
+}
+
+.ed-copy {
+  margin: 10px 0 0;
+  color: var(--ed-soft);
+}
+
+.ed-copy span {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ed-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.ed-inspector__foot {
+  margin-top: auto;
+  padding-top: 14px;
+}
+
+#ed-out {
+  font: 11px/1.45 ui-monospace, Menlo, monospace;
+  color: var(--ed-soft);
+}
+
+/* timeline */
+
+.ed-timeline {
+  grid-area: timeline;
+  padding: 14px;
+  overflow-x: auto;
+}
+
+.ed-track {
+  position: relative;
+  display: flex;
+  gap: 3px;
+  height: 100%;
+  min-width: 720px;
+}
+
+.ed-clip {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ed .ed-clip__film {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 7px;
+  background: var(--ed-raised) left center / auto 100% repeat-x;
+  overflow: hidden;
+  cursor: grab;
+}
+
+.ed-clip.is-playing .ed-clip__film {
+  border-color: var(--ed-soft);
+}
+
+.ed-clip.is-selected .ed-clip__film {
+  border-color: var(--ed-accent);
+}
+
+.ed-clip.is-dragging {
+  opacity: 0.35;
+}
+
+.ed-clip__label {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 14px 7px 4px;
+  background: linear-gradient(transparent, rgb(0 0 0 / 0.78));
+  color: #fff;
+  font-size: 11px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.ed .ed-clip__note {
+  height: 26px;
+  padding: 0 7px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--ed-soft);
+  font-size: 11px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ed .ed-clip__note.has-text {
+  background: color-mix(in srgb, var(--ed-note) 18%, transparent);
+  color: var(--ed-note);
+}
+
+.ed-clip.drop-before::before,
+.ed-clip.drop-after::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 30px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--ed-accent);
+  z-index: 2;
+}
+
+.ed-clip.drop-before::before {
+  left: -3px;
+}
+
+.ed-clip.drop-after::after {
+  right: -3px;
+}
+
+.ed-playhead {
+  position: absolute;
+  top: -6px;
+  bottom: 26px;
+  width: 2px;
+  margin-left: -1px;
+  background: #fff;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.ed-playhead::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -4px;
+  border: 5px solid transparent;
+  border-top-color: #fff;
+}
+
+/* the player: the film's own component fills this box */
+
+.ed-player {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* ?thumb=scene: the player alone, placed by the film's adapter */
+
+.ed-thumb {
+  position: fixed;
+  background: var(--ground, #fff);
+}
+
+/* the line to Claude */
+
+.ed-link {
+  color: var(--ed-soft);
+  font-size: 12px;
+}
+
+.ed-link::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--ed-soft);
+}
+
+.ed-link.is-on {
+  color: var(--ed-ink);
+}
+
+.ed-link.is-on::before {
+  background: var(--ed-accent);
+}
+
+.ed h3 {
+  margin: 16px 0 6px;
+  color: var(--ed-soft);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ed-queue {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ed-queue li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: var(--ed-bg);
+  overflow-wrap: anywhere;
+}
+
+.ed-queue__status {
+  color: var(--ed-note);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ed-queue li[data-status="done"] .ed-queue__status {
+  color: var(--ed-accent);
+}
+
+.ed-queue li[data-status="done"] .ed-queue__text {
+  color: var(--ed-soft);
+}
+
+.ed-queue__reply {
+  color: var(--ed-ink);
+}
+
+.ed .ed-clip__note.is-open {
+  background: color-mix(in srgb, var(--ed-note) 18%, transparent);
+  color: var(--ed-note);
+}
+
+.ed-keys {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 6px 0 0;
+  color: var(--ed-soft);
+  font-size: 12px;
+}
+
+/* finished work, waiting for a verdict */
+
+.ed .ed-clip__note.is-ready {
+  background: var(--ed-accent);
+  border-color: var(--ed-accent);
+  color: #06201d;
+  font-weight: 700;
+  text-align: center;
+}
+
+.ed-review {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 10px;
+  border: 1px solid var(--ed-accent);
+  border-radius: 8px;
+}
+
+.ed-review p {
+  margin: 0;
+}
+
+.ed-review__ask {
+  color: var(--ed-soft);
+}
+
+.ed-review__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.ed-queue li[data-status="ready"] {
+  outline: 1px solid var(--ed-accent);
+}
+
+.ed-queue li[data-status="ready"] .ed-queue__status,
+.ed-queue li[data-status="approved"] .ed-queue__status {
+  color: var(--ed-accent);
+}
+
+.ed kbd {
+  margin-left: 4px;
+  padding: 1px 5px;
+  border: 1px solid var(--ed-line);
+  border-radius: 4px;
+  color: var(--ed-soft);
+  font: 11px ui-monospace, Menlo, monospace;
+}
+
+.ed-keys {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 6px 0 0;
+  color: var(--ed-soft);
+  font-size: 12px;
+}
+
+/* finished work, waiting for a verdict */
+
+.ed .ed-clip__note.is-ready {
+  background: var(--ed-accent);
+  border-color: var(--ed-accent);
+  color: #06201d;
+  font-weight: 700;
+  text-align: center;
+}
+
+.ed-review {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 10px;
+  border: 1px solid var(--ed-accent);
+  border-radius: 8px;
+}
+
+.ed-review p {
+  margin: 0;
+}
+
+.ed-review__ask {
+  color: var(--ed-soft);
+}
+
+.ed-review__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.ed-queue li[data-status="ready"] {
+  outline: 1px solid var(--ed-accent);
+}
+
+.ed-queue li[data-status="ready"] .ed-queue__status,
+.ed-queue li[data-status="approved"] .ed-queue__status {
+  color: var(--ed-accent);
+}
+
+.ed kbd {
+  margin-left: 4px;
+  padding: 1px 5px;
+  border: 1px solid var(--ed-line);
+  border-radius: 4px;
+  color: var(--ed-soft);
+  font: 11px ui-monospace, Menlo, monospace;
+}
+
+/* ?thumb=scene&whole=1: the whole visual, phone and paper, in a 293 x 473 window */
+
+.ed-thumb--whole {
+  left: 0;
+  top: 0;
+}
+
+/* landscape monitor: the same film in a 16:9 box */
+
+.ed-monitor.is-wide {
+  height: auto;
+  width: min(100cqw, (100cqh - 46px) * 16 / 9);
+  aspect-ratio: 16 / 9;
+}
+
+
+/* transitions: a marker on each cut, and a second row of notes for them */
+
+.ed .ed-cut {
+  position: absolute;
+  top: calc((100% - 68px) / 2 - 12px);
+  right: -14px;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-color: var(--ed-soft);
+  border-radius: 50%;
+  background: var(--ed-panel);
+}
+
+.ed-cut i {
+  width: 10px;
+  height: 9px;
+  background: var(--ed-ink);
+  clip-path: polygon(0 0, 100% 100%, 100% 0, 0 100%);
+}
+
+.ed .ed-cut.is-selected {
+  border-color: var(--ed-accent);
+  background: var(--ed-accent);
+}
+
+.ed-cut.is-selected i {
+  background: #06201d;
+}
+
+.ed .ed-clip__note {
+  flex: none;
+  height: 28px;
+  font-size: 12px;
+}
+
+.ed .ed-clip__tnote {
+  text-align: right;
+}
+
+.ed .ed-clip__tnote.is-ready {
+  text-align: center;
+}
+
+.ed-playhead {
+  bottom: 64px;
+}
+
+.ed-clip.drop-before::before,
+.ed-clip.drop-after::after {
+  bottom: 68px;
+}
+
+/* the inspector scrolls rather than squeezing its fields */
+
+.ed-inspector > *,
+.ed-inspector__foot > * {
+  flex-shrink: 0;
+}
+
+.ed-inspector textarea {
+  min-height: 64px;
+}
+
+.ed-keys button {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* cancel a request that is still open */
+
+.ed-queue li {
+  position: relative;
+}
+
+.ed-queue li:has(.ed-queue__cancel) {
+  padding-right: 38px;
+}
+
+.ed .ed-queue__cancel {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-color: #e5484d;
+  border-radius: 50%;
+  background: color-mix(in srgb, #e5484d 16%, transparent);
+  color: #ff6b70;
+}
+
+.ed .ed-queue__cancel:hover {
+  background: #e5484d;
+  color: #fff;
+}
+
+.ed-queue li[data-status="cancelled"] {
+  opacity: 0.55;
+}
+
+.ed-top h1 span {
+  margin-left: 6px;
+  color: var(--ed-soft);
+  font-weight: 400;
+}

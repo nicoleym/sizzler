@@ -1,0 +1,5 @@
+node_modules/
+films/*/requests.json
+films/*/.undo/
+.DS_Store
+films/*/thumbs/

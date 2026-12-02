@@ -1,0 +1,19 @@
+{
+  "name": "Jury",
+  "root": "/Users/nicolemuther/Desktop/nym",
+  "publicDir": "public",
+  "thumb": { "width": 195, "height": 428 },
+  "shots": {
+    "nuclear": 1.0,
+    "radar": 2.8,
+    "seats": 2.6,
+    "unseal": 2.7,
+    "describe": 2.6,
+    "reveal": 2.9,
+    "approve": 1.9,
+    "space": 1.0,
+    "home": 5.6,
+    "upload": 2.5,
+    "envelope": 2.4
+  }
+}
