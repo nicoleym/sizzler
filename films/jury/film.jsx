@@ -46,17 +46,17 @@ export default {
   },
 
   meta: {
-    nuclear: { name: "Nuclear", dur: 2.4, what: "The app's burst film plays full screen on the phone.", copy: "No copy" },
+    nuclear: { name: "Nuclear", dur: 1.2, what: "The app's burst film plays full screen on the phone.", copy: "No copy" },
     radar: { name: "Radar", dur: 4.0, what: "Mary tilts the phone; the arrow swings from Fling to the lower left, then settles near Forever.", copy: "Shoot your shot / What do you want? / Forever, For Now, Friend, Fling / Continue" },
     seats: { name: "Seats", dur: 3.45, what: "Mary drags the dial from 1 Juror to 3 Jurors; ink squirts from the handle as it lands.", copy: "How many Jurors? / 1 Juror to 3 Jurors / Continue" },
     unseal: { name: "Unseal", dur: 4.3, what: "The juror's side: the sealed envelope opens on its own and Mary's four photos rise out.", copy: "No copy" },
     describe: { name: "Describe", dur: 4.9, what: "Beatrice holds the mic and records how she would describe Mary; her orb breaks into dots.", copy: "How would you describe Mary? / 0:00 / 0:30 / Skip / Continue" },
-    reveal: { name: "Reveal", dur: 3.5, what: "The verdict: inferno, skull, x-ray scan, and the button stamped on last.", copy: "Your honor – / The Jury has ruled. / See your new profile" },
-    approve: { name: "Approve", dur: 5.7, what: "Mary keeps one change, ignores one, and rests on Beatrice's photo. After Reveal, it opens under the burning verdict.", copy: "Do you approve these changes? / Added by, Removed by / Profile updated! / Ignored..." },
+    reveal: { name: "Reveal", dur: 3.5, what: "The verdict: inferno, skull, x-ray scan, and the button stamped on last.", copy: "Your honor – / The Jury has ruled. / See your Jury profile" },
+    approve: { name: "Approve", dur: 5.6, what: "Mary keeps one change, ignores one, and rests on Beatrice's photo. After Reveal, it opens under the burning verdict.", copy: "Do you approve these changes? / Added by, Removed by / Profile updated! / Ignored..." },
     space: { name: "Lonely space", dur: 1.8, what: "The burst film without the burst: only the dust it leaves, drifting.", copy: "No copy" },
     home: { name: "Home", dur: 7.8, what: "The starfield pans under the D-pad, then zooms in to Mary's planet with her jurors in orbit.", copy: "Everyone / Jury logo" },
     upload: { name: "Upload", dur: 3.5, what: "A friend adds three photos of Mary, which land in a fan.", copy: "Show off your friends / Skip / Continue" },
-    envelope: { name: "Envelope", dur: 5.1, what: "Picks up from Upload: the three photos are still fanned where they landed, jump up and shrink to reveal the open envelope, and drop into it. It shuts, the camera goes in on the seal as it stamps, it spins three fast turns and snaps open, and the camera dives into the open mouth.", copy: "For your eyes only (the seal)" },
+    envelope: { name: "Envelope", dur: 4.55, what: "Picks up from Upload: the three photos are still fanned where they landed, jump up and shrink to reveal the open envelope, and drop into it. It shuts, the camera goes in on the seal as it stamps, it spins three fast turns, then shrinks small and flies one figure of eight like a paper plane, slowing to land in the centre as the phone comes back.", copy: "For your eyes only (the seal)" },
   },
 
   transition(from, to) {
