@@ -7,6 +7,8 @@ npm install
 npm run edit <film>
 ```
 
+Learning as I go, building for self, maybe helpful.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/nym-sig-white.png">
   <img src="assets/nym-sig-black.png" alt="NYM" width="36">
