@@ -6,8 +6,3 @@ Ask your agent to look at your product's interactions, or name them specifically
 npm install
 npm run edit <film>
 ```
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/nym-sig-white.png">
-  <img src="assets/nym-sig-black.png" alt="NYM" width="120">
-</picture>
