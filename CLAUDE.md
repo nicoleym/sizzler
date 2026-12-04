@@ -26,6 +26,8 @@ For request N:
 4. `./undo.sh <id> seal N`
 5. `curl -X POST localhost:5310/__inbox/status -d '{"id":N,"status":"ready","reply":"<one line on what changed>"}'`
 
+A request can be on several scenes at once, named with `+` (`note on seats+unseal`): apply the note to each of them, as one change with one snap and seal.
+
 The user then approves or presses "Not right". "Not right" reverts the change from the undo record, so never skip the snap and seal steps.
 
 ## Commits

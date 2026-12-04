@@ -94,10 +94,19 @@ function Editor() {
   const [queue, setQueue] = useState({ up: false, listening: false, items: [] });
   // Scenes whose last change was sent back: the next note on them is a redo.
   const [redo, setRedo] = useState({});
+  // Every clip selected, when there is more than one. `selected` is the one clicked first.
+  const [multi, setMulti] = useState([]);
   const pick = (id) => {
     setCutSel(null);
+    setMulti([]);
     setSelected(id);
   };
+  const everything = [...state.timeline, ...state.bin];
+  const inOrder = (ids) => everything.filter((id) => ids.includes(id));
+  const group = inOrder(multi).length > 1 ? inOrder(multi) : selected ? [selected] : [];
+  const many = group.length > 1;
+  // Several scenes share one note, and one request: "seats+unseal".
+  const groupKey = group.join("+");
   // The transition being looked at, named by the clip it leaves.
   const [cutSel, setCutSel] = useState(null);
   const [paused, setPaused] = useState(false);
@@ -121,15 +130,15 @@ function Editor() {
       return next;
     });
 
-  /** Start the film at a clip. Solo loops that clip on its own. */
-  const play = (from, { solo = loop, timeline = live.state.timeline } = {}) => {
+  /** Start the film at a clip. Solo loops that clip on its own, or the clips in `among`. */
+  const play = (from, { solo = loop, timeline = live.state.timeline, among = null } = {}) => {
     if (!from) return;
     if (clock.paused) {
       clock.resume();
       setPaused(false);
     }
     const single = solo || !timeline.includes(from);
-    setFilm(single ? [from] : timeline, from);
+    setFilm(single ? (among?.includes(from) ? among : [from]) : timeline, from);
     run.current = { id: from, el: PENDING, start: performance.now(), solo: single, clean: true };
     setPlaying(from);
     setPlayer((n) => n + 1);
@@ -277,29 +286,52 @@ function Editor() {
   const total = state.timeline.reduce((sum, id) => sum + durOf(id, state), 0);
   const inFilm = selected && state.timeline.includes(selected);
 
-  /** Put a clip at an index of the timeline, from wherever it is. */
-  const place = (id, index) => {
-    const from = state.timeline.indexOf(id);
-    const timeline = state.timeline.filter((clip) => clip !== id);
-    const at = Math.max(0, Math.min(timeline.length, from >= 0 && from < index ? index - 1 : index));
-    timeline.splice(at, 0, id);
-    update({ timeline, bin: state.bin.filter((clip) => clip !== id) });
-    pick(id);
-    play(id, { timeline, solo: false });
+  /** Put clips at an index of the timeline, together, from wherever they are. */
+  const place = (ids, index) => {
+    const before = state.timeline.slice(0, index).filter((clip) => ids.includes(clip)).length;
+    const timeline = state.timeline.filter((clip) => !ids.includes(clip));
+    const at = Math.max(0, Math.min(timeline.length, index - before));
+    timeline.splice(at, 0, ...ids);
+    update({ timeline, bin: state.bin.filter((clip) => !ids.includes(clip)) });
+    if (ids.length === 1) pick(ids[0]);
+    play(ids[0], { timeline, solo: false });
   };
 
-  const shelve = (id) => {
-    if (!state.timeline.includes(id)) return;
-    const timeline = state.timeline.filter((clip) => clip !== id);
-    update({ timeline, bin: [...state.bin, id] });
-    pick(id);
+  const shelve = (ids) => {
+    const out = ids.filter((id) => state.timeline.includes(id));
+    if (!out.length) return;
+    const timeline = state.timeline.filter((clip) => !out.includes(clip));
+    update({ timeline, bin: [...state.bin, ...out] });
+    if (ids.length === 1) pick(ids[0]);
     play(timeline[0], { timeline, solo: false });
   };
 
-  const select = (id) => {
-    pick(id);
-    play(id);
+  /** A click selects one clip. Cmd-click adds or removes one; Shift-click takes the run from the first. */
+  const select = (id, event) => {
+    const add = event?.metaKey || event?.ctrlKey;
+    if (!selected || !(add || event?.shiftKey)) {
+      pick(id);
+      play(id);
+      return;
+    }
+    let next;
+    if (add) {
+      next = group.includes(id) ? group.filter((each) => each !== id) : [...group, id];
+    } else {
+      const list = [state.timeline, state.bin].find((each) => each.includes(id) && each.includes(selected));
+      const [a, b] = list ? [list.indexOf(selected), list.indexOf(id)].sort((x, y) => x - y) : [];
+      next = list ? list.slice(a, b + 1) : [...new Set([...group, id])];
+    }
+    next = inOrder(next);
+    if (!next.length) return;
+    setCutSel(null);
+    setMulti(next.length > 1 ? next : []);
+    if (!next.includes(selected)) setSelected(next[0]);
+    if (loop) play(next[0], { solo: true, among: next });
   };
+
+  // Dragging one of several selected clips takes them all.
+  const dragging = drag ? (many && group.includes(drag) ? group : [drag]) : [];
 
   const overTrack = (event) => {
     if (!drag) return;
@@ -324,7 +356,7 @@ function Editor() {
   const sceneLabel = (scene) =>
     scene.includes(">")
       ? scene.split(">").map((id) => nameOf(id)).join(" \u2192 ")
-      : nameOf(scene);
+      : scene.split("+").map((id) => nameOf(id)).join(", ");
   const reordered = state.timeline.join() !== CODE_ORDER.join();
   const sendCut = () =>
     send("order", `Make this the running order: ${state.timeline.join(" > ")}. It is currently: ${CODE_ORDER.join(" > ")}.`);
@@ -410,10 +442,18 @@ function Editor() {
   // The list in the inspector is only about what is selected: this scene or
   // this transition. A new running order belongs to no scene, so it shows
   // everywhere until it is settled.
-  const focus = cutSel && state.timeline.includes(cutSel) ? cutKey(cutSel) : selected;
-  const shown = asked.filter((item) => (item.scene ? item.scene === focus : !CLOSED.includes(item.status)));
-  const openFor = (id) => asked.find((item) => item.scene === id && !CLOSED.includes(item.status));
-  const readyFor = (id) => asked.find((item) => item.scene === id && item.status === "ready");
+  const focus = cutSel && state.timeline.includes(cutSel) ? cutKey(cutSel) : many ? groupKey : selected;
+  // A request made on several scenes is about each of them, and about the same set selected again.
+  const about = (item, id) => {
+    if (!item.scene || !id) return false;
+    if (item.scene === id) return true;
+    if (item.scene.includes(">") || id.includes(">")) return false;
+    const [its, ours] = [item.scene.split("+"), id.split("+")];
+    return ours.length > 1 ? its.length === ours.length && ours.every((each) => its.includes(each)) : its.includes(id);
+  };
+  const shown = asked.filter((item) => (item.scene ? about(item, focus) : !CLOSED.includes(item.status)));
+  const openFor = (id) => asked.find((item) => about(item, id) && !CLOSED.includes(item.status));
+  const readyFor = (id) => asked.find((item) => about(item, id) && item.status === "ready");
 
   /** Play what a finished request changed: its scene on a loop, or the whole film. */
   const watch = (item) => {
@@ -426,7 +466,14 @@ function Editor() {
       }
       return;
     }
-    if (item.scene && [...state.timeline, ...state.bin].includes(item.scene)) {
+    const scenes = inOrder(item.scene?.split("+") ?? []);
+    if (scenes.length > 1) {
+      setCutSel(null);
+      setMulti(scenes);
+      setSelected(scenes[0]);
+      setLoop(true);
+      play(scenes[0], { solo: true, among: scenes });
+    } else if (item.scene && everything.includes(item.scene)) {
       pick(item.scene);
       setLoop(true);
       play(item.scene, { solo: true });
@@ -507,11 +554,11 @@ function Editor() {
       </header>
 
       <aside
-        className={`ed-bin${drag && state.timeline.includes(drag) ? " is-target" : ""}`}
+        className={`ed-bin${dragging.some((id) => state.timeline.includes(id)) ? " is-target" : ""}`}
         onDragOver={(event) => drag && event.preventDefault()}
         onDrop={(event) => {
           event.preventDefault();
-          if (drag) shelve(drag);
+          if (drag) shelve(dragging);
           endDrag();
         }}
       >
@@ -522,7 +569,7 @@ function Editor() {
             <button
               key={id}
               type="button"
-              className={`ed-binclip${selected === id ? " is-selected" : ""}`}
+              className={`ed-binclip${group.includes(id) ? " is-selected" : ""}`}
               draggable
               onDragStart={(event) => {
                 event.dataTransfer.setData("text/plain", id);
@@ -530,7 +577,7 @@ function Editor() {
                 setDrag(id);
               }}
               onDragEnd={endDrag}
-              onClick={() => select(id)}
+              onClick={(event) => select(id, event)}
             >
               <span className="ed-binclip__thumb" style={thumb(id)} />
               <span className="ed-binclip__name">{nameOf(id)}</span>
@@ -568,10 +615,10 @@ function Editor() {
             onClick={() => {
               const next = !loop;
               setLoop(next);
-              if (selected) play(selected, { solo: next });
+              if (selected) play(group[0], { solo: next, among: group });
             }}
           >
-            Loop selected clip
+            Loop selected {many ? "clips" : "clip"}
           </button>
           <button type="button" onClick={() => update({ wide: !state.wide })}>
             {state.wide ? "Portrait" : "Landscape"}
@@ -585,6 +632,43 @@ function Editor() {
       <aside className="ed-inspector">
         {cutSel && state.timeline.includes(cutSel) ? (
           transitionPanel(cutSel)
+        ) : many ? (
+          <>
+            <div className="ed-inspector__head">
+              <h2>{group.length} scenes</h2>
+              <span>{group.reduce((sum, id) => sum + durOf(id, state), 0).toFixed(1)}s together</span>
+            </div>
+            {readyFor(groupKey) ? (
+              <div className="ed-review">
+                <strong>Ready for you</strong>
+                <p className="ed-review__ask">You asked: {readyFor(groupKey).text}</p>
+                {readyFor(groupKey).reply ? <p>{readyFor(groupKey).reply}</p> : null}
+                {reviewButtons(readyFor(groupKey))}
+              </div>
+            ) : null}
+            <p className="ed-what">{sceneLabel(groupKey)}</p>
+            <label htmlFor="ed-note">Note on these scenes</label>
+            <textarea
+              id="ed-note"
+              ref={noteRef}
+              rows={4}
+              value={state.notes[groupKey] || ""}
+              placeholder="Type a note and press Enter. Claude makes the change."
+              onKeyDown={onEnter((text) => {
+                if (!text) return;
+                sendNote(text, groupKey);
+                update((s) => ({ ...s, notes: { ...s.notes, [groupKey]: "" } }));
+              })}
+              onChange={(event) => update((s) => ({ ...s, notes: { ...s.notes, [groupKey]: event.target.value } }))}
+            />
+            <div className="ed-actions">
+              {group.every((id) => state.timeline.includes(id)) ? null : (
+                <button type="button" onClick={() => place(group.filter((id) => !state.timeline.includes(id)), state.timeline.length)}>
+                  Add to the end of the film
+                </button>
+              )}
+            </div>
+          </>
         ) : selected ? (
           <>
             <div className="ed-inspector__head">
@@ -628,7 +712,7 @@ function Editor() {
 
             <div className="ed-actions">
               {inFilm ? null : (
-                <button type="button" onClick={() => place(selected, state.timeline.length)}>
+                <button type="button" onClick={() => place([selected], state.timeline.length)}>
                   Add to the end of the film
                 </button>
               )}
@@ -640,7 +724,7 @@ function Editor() {
 
         <div className="ed-inspector__foot">
           <h3>Sent to Claude</h3>
-          {shown.length === 0 ? <p className="ed-hint">Nothing sent for this {focus?.includes(">") ? "transition" : "scene"} yet.</p> : null}
+          {shown.length === 0 ? <p className="ed-hint">Nothing sent for {focus?.includes(">") ? "this transition" : many ? "these scenes" : "this scene"} yet.</p> : null}
           <ol className="ed-queue">
             {shown.slice(0, 8).map((item) => (
               <li key={item.id} data-status={item.status}>
@@ -673,7 +757,7 @@ function Editor() {
           onDragLeave={() => setDropAt(null)}
           onDrop={(event) => {
             event.preventDefault();
-            if (drag && dropAt != null) place(drag, dropAt);
+            if (drag && dropAt != null) place(dragging, dropAt);
             endDrag();
           }}
         >
@@ -683,9 +767,9 @@ function Editor() {
               data-clip={id}
               className={[
                 "ed-clip",
-                selected === id ? "is-selected" : "",
+                group.includes(id) ? "is-selected" : "",
                 playing === id ? "is-playing" : "",
-                drag === id ? "is-dragging" : "",
+                dragging.includes(id) ? "is-dragging" : "",
                 dropAt === i ? "drop-before" : "",
                 dropAt === state.timeline.length && i === state.timeline.length - 1 ? "drop-after" : "",
               ].join(" ")}
@@ -702,7 +786,7 @@ function Editor() {
                   setDrag(id);
                 }}
                 onDragEnd={endDrag}
-                onClick={() => select(id)}
+                onClick={(event) => select(id, event)}
               >
                 <span className="ed-clip__label">
                   <b>{nameOf(id)}</b> {durOf(id, state).toFixed(1)}s
