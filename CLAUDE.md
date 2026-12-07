@@ -28,6 +28,8 @@ For request N:
 
 A request can be on several scenes at once, named with `+` (`note on seats+unseal`): apply the note to each of them, as one change with one snap and seal.
 
+A `trim` request (or an `order` request that also lists lengths) comes from the user dragging a clip's end in: make each named scene end at that length in the film's code, and set its `meta.dur` to match. The editor drops its own trim once `meta.dur` is at or under it.
+
 The user then approves or presses "Not right". "Not right" reverts the change from the undo record, so never skip the snap and seal steps.
 
 ## Commits

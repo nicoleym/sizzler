@@ -763,3 +763,59 @@ body {
   color: var(--ed-soft);
   font-weight: 400;
 }
+
+/* trim: drag a clip's right edge in to shorten it */
+
+.ed-trim {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 64px;
+  z-index: 3;
+  width: 12px;
+  border-radius: 0 7px 7px 0;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.ed-trim::after {
+  content: "";
+  position: absolute;
+  top: 8px;
+  right: 3px;
+  width: 3px;
+  height: 18px;
+  border-radius: 2px;
+  background: #fff;
+  opacity: 0;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
+}
+
+.ed-clip:hover .ed-trim::after,
+.ed-clip.is-trimmed .ed-trim::after,
+.ed-clip.is-trimming .ed-trim::after {
+  opacity: 0.9;
+}
+
+.ed-clip.is-trimmed .ed-trim::after,
+.ed-clip.is-trimming .ed-trim::after {
+  background: var(--ed-accent);
+}
+
+.ed-clip.is-trimming .ed-clip__film {
+  border-color: var(--ed-accent);
+}
+
+/* the cut marker would sit on the handle's grip */
+.ed-clip.is-trimming .ed-cut {
+  visibility: hidden;
+}
+
+.ed-trimgap {
+  flex: 1 1 0;
+  min-width: 0;
+  margin-left: -3px;
+  margin-bottom: 64px;
+  border-radius: 7px;
+  background: repeating-linear-gradient(-45deg, transparent 0 5px, color-mix(in srgb, var(--ed-soft) 22%, transparent) 5px 6px);
+}

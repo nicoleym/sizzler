@@ -22,7 +22,7 @@ const ALL = [...new Set([...CODE_ORDER, ...film.scenes])];
 const CODE_BIN = ALL.filter((id) => !CODE_ORDER.includes(id));
 
 const KEY = `sizzler:${FILM_ID}`;
-const fresh = () => ({ timeline: [...CODE_ORDER], bin: [...CODE_BIN], notes: {}, durs: {}, outbox: [], tnotes: {}, wide: false });
+const fresh = () => ({ timeline: [...CODE_ORDER], bin: [...CODE_BIN], notes: {}, durs: {}, trims: {}, outbox: [], tnotes: {}, wide: false });
 
 function load() {
   try {
@@ -43,6 +43,15 @@ function load() {
       ALL.forEach((id) => {
         if (!state.timeline.includes(id) && !state.bin.includes(id)) state.bin.push(id);
       });
+      // A trim the code has caught up with is no longer a trim.
+      state.trims = { ...state.trims };
+      state.durs = { ...state.durs };
+      Object.keys(state.trims).forEach((id) => {
+        if (META[id]?.dur != null && META[id].dur <= state.trims[id] + 0.05) {
+          delete state.trims[id];
+          delete state.durs[id];
+        }
+      });
       return state;
     }
   } catch {
@@ -56,6 +65,10 @@ const live = { state: load() };
 
 const nameOf = (id) => META[id]?.name ?? id;
 const durOf = (id, state = live.state) => state.durs[id] ?? META[id]?.dur ?? 4;
+// A clip's end can be dragged in: it then plays for less than the scene runs in the code.
+const lenOf = (id, state = live.state) => Math.min(state.trims?.[id] ?? Infinity, durOf(id, state));
+const isTrimmed = (id, state = live.state) => lenOf(id, state) < durOf(id, state) - 0.05;
+const SHORTEST = 0.3;
 const stamp = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
 
 /** Point the film at an order and a starting scene. Call before (re)mounting the visual. */
@@ -110,13 +123,15 @@ function Editor() {
   // The transition being looked at, named by the clip it leaves.
   const [cutSel, setCutSel] = useState(null);
   const [paused, setPaused] = useState(false);
+  // The clip whose end is being dragged, and the seconds taken off since the drag began.
+  const [trimming, setTrimming] = useState(null);
 
   const monitorRef = useRef(null);
   const trackRef = useRef(null);
   const headRef = useRef(null);
   const timeRef = useRef(null);
   const noteRef = useRef(null);
-  const run = useRef({ id: state.timeline[0] ?? null, el: PENDING, start: performance.now(), solo: false, clean: true });
+  const run = useRef({ id: state.timeline[0] ?? null, el: PENDING, start: performance.now(), solo: false, clean: true, order: state.timeline });
 
   const update = (change) =>
     setState((now) => {
@@ -130,6 +145,26 @@ function Editor() {
       return next;
     });
 
+  // Cmd+Z takes back the last change to the cut (a move, a cut to the bin, a trim); Shift+Cmd+Z puts it back.
+  const past = useRef([]);
+  const future = useRef([]);
+  const cutOf = (s) => ({ timeline: s.timeline, bin: s.bin, trims: s.trims ?? {} });
+  const remember = (cut = cutOf(live.state)) => {
+    past.current.push(cut);
+    future.current = [];
+  };
+  const undoRef = useRef(null);
+  undoRef.current = (again) => {
+    const [from, to] = again ? [future, past] : [past, future];
+    const cut = from.current.pop();
+    if (!cut) return setSaid(again ? "Nothing to redo." : "Nothing to undo.");
+    to.current.push(cutOf(live.state));
+    update((s) => ({ ...s, ...cut }));
+    setSaid(again ? "Redone." : "Undone.");
+    const at = run.current.id;
+    play(cut.timeline.includes(at) ? at : cut.timeline[0], { timeline: cut.timeline, solo: false });
+  };
+
   /** Start the film at a clip. Solo loops that clip on its own, or the clips in `among`. */
   const play = (from, { solo = loop, timeline = live.state.timeline, among = null } = {}) => {
     if (!from) return;
@@ -138,8 +173,9 @@ function Editor() {
       setPaused(false);
     }
     const single = solo || !timeline.includes(from);
-    setFilm(single ? (among?.includes(from) ? among : [from]) : timeline, from);
-    run.current = { id: from, el: PENDING, start: performance.now(), solo: single, clean: true };
+    const order = single ? (among?.includes(from) ? among : [from]) : timeline;
+    setFilm(order, from);
+    run.current = { id: from, el: PENDING, start: performance.now(), solo: single, clean: true, order };
     setPlaying(from);
     setPlayer((n) => n + 1);
   };
@@ -176,17 +212,29 @@ function Editor() {
         setPlaying(id);
       }
 
+      // A trimmed clip stops where its end was dragged to: go straight to the next one.
+      const at0 = run.current;
+      if (at0.el !== PENDING && isTrimmed(at0.id) && (now - at0.start) / 1000 >= lenOf(at0.id)) {
+        const order = at0.order?.includes(at0.id) ? at0.order : [at0.id];
+        const next = order[(order.indexOf(at0.id) + 1) % order.length];
+        setFilm(order, next);
+        run.current = { ...at0, id: next, el: PENDING, start: now, clean: true, order };
+        setPlaying(next);
+        setPlayer((n) => n + 1);
+        return;
+      }
+
       const { timeline } = live.state;
       const cur = run.current;
-      const total = timeline.reduce((sum, clip) => sum + durOf(clip), 0);
+      const total = timeline.reduce((sum, clip) => sum + lenOf(clip), 0);
       const at = timeline.indexOf(cur.id);
       const head = headRef.current;
       if (head) head.hidden = at < 0;
       if (at < 0 || total === 0) return;
-      const length = durOf(cur.id);
+      const length = lenOf(cur.id);
       const elapsed = (now - cur.start) / 1000;
       const into = cur.solo ? elapsed % length : Math.min(elapsed, length);
-      const position = timeline.slice(0, at).reduce((sum, clip) => sum + durOf(clip), 0) + into;
+      const position = timeline.slice(0, at).reduce((sum, clip) => sum + lenOf(clip), 0) + into;
       // Clips are sized by length, so the playhead is placed inside its clip.
       const clipEl = trackRef.current?.querySelector(`[data-clip="${cur.id}"]`);
       if (head && clipEl) head.style.left = `${clipEl.offsetLeft + (into / length) * clipEl.offsetWidth}px`;
@@ -205,7 +253,13 @@ function Editor() {
   useEffect(() => {
     const typing = (el) => el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
     const down = (event) => {
-      if (typing(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (typing(event.target) || event.altKey) return;
+      if ((event.metaKey || event.ctrlKey) && event.code === "KeyZ") {
+        event.preventDefault();
+        undoRef.current(event.shiftKey);
+        return;
+      }
+      if (event.metaKey || event.ctrlKey) return;
       if (event.code === "Space") {
         event.preventDefault();
         if (!event.repeat) setPaused(clock.toggle());
@@ -283,7 +337,7 @@ function Editor() {
     return () => clock.real.clearTimeout(timer);
   }, [said]);
 
-  const total = state.timeline.reduce((sum, id) => sum + durOf(id, state), 0);
+  const total = state.timeline.reduce((sum, id) => sum + lenOf(id, state), 0);
   const inFilm = selected && state.timeline.includes(selected);
 
   /** Put clips at an index of the timeline, together, from wherever they are. */
@@ -292,6 +346,7 @@ function Editor() {
     const timeline = state.timeline.filter((clip) => !ids.includes(clip));
     const at = Math.max(0, Math.min(timeline.length, index - before));
     timeline.splice(at, 0, ...ids);
+    if (timeline.join() !== state.timeline.join()) remember();
     update({ timeline, bin: state.bin.filter((clip) => !ids.includes(clip)) });
     if (ids.length === 1) pick(ids[0]);
     play(ids[0], { timeline, solo: false });
@@ -301,6 +356,7 @@ function Editor() {
     const out = ids.filter((id) => state.timeline.includes(id));
     if (!out.length) return;
     const timeline = state.timeline.filter((clip) => !out.includes(clip));
+    remember();
     update({ timeline, bin: [...state.bin, ...out] });
     if (ids.length === 1) pick(ids[0]);
     play(timeline[0], { timeline, solo: false });
@@ -358,8 +414,63 @@ function Editor() {
       ? scene.split(">").map((id) => nameOf(id)).join(" \u2192 ")
       : scene.split("+").map((id) => nameOf(id)).join(", ");
   const reordered = state.timeline.join() !== CODE_ORDER.join();
-  const sendCut = () =>
-    send("order", `Make this the running order: ${state.timeline.join(" > ")}. It is currently: ${CODE_ORDER.join(" > ")}.`);
+  const trimmed = state.timeline.filter((id) => isTrimmed(id, state));
+  const sendCut = () => {
+    const ask = [];
+    if (reordered) ask.push(`Make this the running order: ${state.timeline.join(" > ")}. It is currently: ${CODE_ORDER.join(" > ")}.`);
+    if (trimmed.length)
+      ask.push(
+        `Shorten ${trimmed.length > 1 ? "these scenes" : "this scene"} by taking time off the end: ${trimmed
+          .map((id) => `${id} to ${lenOf(id, state).toFixed(2)}s (it runs ${durOf(id, state).toFixed(2)}s)`)
+          .join("; ")}.`,
+      );
+    send(reordered ? "order" : "trim", ask.join(" "), reordered ? null : trimmed.join("+"));
+  };
+
+  /** Drag a clip's right edge to shorten it. The rest of the timeline holds still until it is let go. */
+  const startTrim = (id) => (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const handle = event.currentTarget;
+    const full = durOf(id);
+    const from = lenOf(id);
+    const perSecond = handle.parentElement.offsetWidth / from;
+    const x0 = event.clientX;
+    const before = cutOf(live.state);
+    let to = from;
+    try {
+      handle.setPointerCapture(event.pointerId);
+    } catch {
+      /* no pointer to hold: the moves still arrive while it stays over the handle */
+    }
+    const move = (e) => {
+      const want = from + (e.clientX - x0) / perSecond;
+      to = Math.max(Math.min(SHORTEST, full), Math.min(full, Math.round(want * 20) / 20));
+      setTrimming({ id, gap: Math.max(0, from - to) });
+      update((s) => ({ ...s, trims: { ...s.trims, [id]: to } }));
+    };
+    const done = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", done);
+      handle.removeEventListener("pointercancel", done);
+      setTrimming(null);
+      if (to >= full - 0.05) untrim(id);
+      if (to !== from) {
+        remember(before);
+        pick(id);
+        play(id);
+      }
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", done);
+    handle.addEventListener("pointercancel", done);
+  };
+  const untrim = (id) =>
+    update((s) => {
+      const trims = { ...s.trims };
+      delete trims[id];
+      return { ...s, trims };
+    });
 
   const copyForChat = (text) => {
     const failed = () => setSaid("Could not copy. Check the browser's clipboard permission for this page.");
@@ -371,7 +482,7 @@ function Editor() {
   const transitionPanel = (id) => {
     const to = nextOf(id);
     const key = cutKey(id);
-    const at = state.timeline.slice(0, state.timeline.indexOf(id) + 1).reduce((sum, clip) => sum + durOf(clip, state), 0);
+    const at = state.timeline.slice(0, state.timeline.indexOf(id) + 1).reduce((sum, clip) => sum + lenOf(clip, state), 0);
     const wraps = state.timeline.indexOf(id) === state.timeline.length - 1;
     const how = film.transition?.(id, to) ?? "a cut";
     const draft = state.tnotes?.[key] || "";
@@ -548,7 +659,7 @@ function Editor() {
         <span className={`ed-link${queue.listening ? " is-on" : ""}`}>
           {queue.listening ? "Claude is listening" : "Claude is not listening. Notes will send when it is."}
         </span>
-        <button type="button" className="ed-primary" onClick={sendCut} disabled={!reordered}>
+        <button type="button" className="ed-primary" onClick={sendCut} disabled={!reordered && !trimmed.length}>
           Apply this cut
         </button>
       </header>
@@ -692,7 +803,8 @@ function Editor() {
                 </p>
                 <p className="ed-copy">
                   <span>Length</span>
-                  {durOf(selected, state).toFixed(2)}s
+                  {lenOf(selected, state).toFixed(2)}s
+                  {isTrimmed(selected, state) ? `, trimmed from ${durOf(selected, state).toFixed(2)}s` : ""}
                 </p>
                 <label htmlFor="ed-note">Note</label>
                 <textarea
@@ -761,7 +873,7 @@ function Editor() {
             endDrag();
           }}
         >
-          {state.timeline.map((id, i) => (
+          {state.timeline.flatMap((id, i) => [
             <div
               key={id}
               data-clip={id}
@@ -770,10 +882,12 @@ function Editor() {
                 group.includes(id) ? "is-selected" : "",
                 playing === id ? "is-playing" : "",
                 dragging.includes(id) ? "is-dragging" : "",
+                isTrimmed(id, state) ? "is-trimmed" : "",
+                trimming?.id === id ? "is-trimming" : "",
                 dropAt === i ? "drop-before" : "",
                 dropAt === state.timeline.length && i === state.timeline.length - 1 ? "drop-after" : "",
               ].join(" ")}
-              style={{ flexGrow: durOf(id, state) }}
+              style={{ flexGrow: lenOf(id, state) }}
             >
               <button
                 type="button"
@@ -789,9 +903,19 @@ function Editor() {
                 onClick={(event) => select(id, event)}
               >
                 <span className="ed-clip__label">
-                  <b>{nameOf(id)}</b> {durOf(id, state).toFixed(1)}s
+                  <b>{nameOf(id)}</b> {lenOf(id, state).toFixed(trimming?.id === id ? 2 : 1)}s
                 </span>
               </button>
+              <span
+                className="ed-trim"
+                title="Drag to shorten. Double-click for the full length."
+                onPointerDown={startTrim(id)}
+                onDoubleClick={() => {
+                  if (state.trims?.[id] == null) return;
+                  remember();
+                  untrim(id);
+                }}
+              />
               <button
                 type="button"
                 className={`ed-clip__note${readyFor(id) ? " is-ready" : openFor(id) ? " is-open" : (state.notes[id] || "").trim() ? " has-text" : ""}`}
@@ -830,8 +954,10 @@ function Editor() {
                     : (state.tnotes?.[cutKey(id)] || "").trim() || "+ transition"}{" "}
                 {"\u2192"}
               </button>
-            </div>
-          ))}
+            </div>,
+            // While an end is dragged in, what it gives up stays open so nothing else moves.
+            trimming?.id === id && trimming.gap > 0 ? <i key={`${id}-gap`} className="ed-trimgap" style={{ flexGrow: trimming.gap }} /> : null,
+          ])}
           {state.timeline.length === 0 ? <p className="ed-hint">Drag a clip here to start the film.</p> : null}
           <span className="ed-playhead" ref={headRef} hidden />
         </div>
