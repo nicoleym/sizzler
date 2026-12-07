@@ -55,7 +55,7 @@ export default {
     approve: { name: "Approve", dur: 5.6, what: "Mary keeps one change, ignores one, and rests on Beatrice's photo. After Reveal, it opens under the burning verdict.", copy: "Do you approve these changes? / Added by, Removed by / Profile updated! / Ignored..." },
     space: { name: "Lonely space", dur: 1.8, what: "The burst film without the burst: only the dust it leaves, drifting.", copy: "No copy" },
     home: { name: "Home", dur: 7.8, what: "The starfield pans under the D-pad, then zooms in to Mary's planet with her jurors in orbit.", copy: "Everyone / Jury logo" },
-    upload: { name: "Upload", dur: 3.5, what: "A friend adds three photos of Mary, which land in a fan.", copy: "Show off your friends / Skip / Continue" },
+    upload: { name: "Upload", dur: 4.2, what: "A friend adds three photos of Mary, which land in a fan, then swell a little and fan out wide for a beat before settling back.", copy: "Show off your friends / Skip / Continue" },
     envelope: { name: "Envelope", dur: 4.55, what: "Picks up from Upload: the three photos are still fanned where they landed, jump up and shrink to reveal the open envelope, and drop into it. It shuts, the camera goes in on the seal as it stamps, it spins three fast turns, then shrinks small and flies one figure of eight like a paper plane, slowing to land in the centre as the phone comes back.", copy: "For your eyes only (the seal)" },
   },
 
