@@ -1,0 +1,21 @@
+{
+  "name": "RealTalk",
+  "root": "/Users/nicolemuther/Desktop/nym",
+  "publicDir": "public",
+  "thumb": {
+    "width": 195,
+    "height": 428
+  },
+  "shots": {
+    "learn": 1.9,
+    "room": 3.0,
+    "save": 1.4,
+    "goal": 1.4,
+    "spend": 1.3,
+    "causes": 1.1,
+    "money": 0.75,
+    "activity": 1.3,
+    "profile": 0.6,
+    "settings": 1.25
+  }
+}
