@@ -91,6 +91,26 @@ body {
   outline-offset: 1px;
 }
 
+/* a field that is listening (Space held, see dictate.js) */
+
+.ed [data-dictating] {
+  outline: 2px solid var(--ed-note);
+  outline-offset: 1px;
+  animation: ed-listening 1.1s ease-in-out infinite;
+}
+
+@keyframes ed-listening {
+  50% {
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--ed-note) 28%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ed [data-dictating] {
+    animation: none;
+  }
+}
+
 .ed h1,
 .ed h2 {
   margin: 0;

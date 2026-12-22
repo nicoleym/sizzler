@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import film from "@film";
 import "./editor.css";
+import "./dictate.js"; // hold Space in a note to dictate it
 
 // Sizzler's editor. The monitor is the film's real player (see the adapter in
 // films/<film>/film.jsx). The film's running order is an array the player
