@@ -91,6 +91,10 @@ const STATUS = {
 };
 const CLOSED = ["done", "approved", "rejected", "cancelled"];
 const CANCELLABLE = ["unsent", "sent", "working"];
+/** A request that was sent back or called off can be sent again; so can one nobody has finished after this long. */
+const STALE = 2 * 60 * 1000;
+const unmet = (item) =>
+  ["rejected", "cancelled"].includes(item.status) || (["sent", "working"].includes(item.status) && Date.now() - Date.parse(item.at) > STALE);
 
 const PENDING = Symbol("pending");
 
@@ -105,6 +109,7 @@ function Editor() {
   const [dropAt, setDropAt] = useState(null);
   const [said, setSaid] = useState("");
   const [queue, setQueue] = useState({ up: false, listening: false, items: [] });
+  const [retried, setRetried] = useState([]);
   // Scenes whose last change was sent back: the next note on them is a redo.
   const [redo, setRedo] = useState({});
   // Every clip selected, when there is more than one. `selected` is the one clicked first.
@@ -458,8 +463,14 @@ function Editor() {
   const cutKey = (id) => `${id}>${nextOf(id)}`;
   const sceneLabel = (scene) =>
     scene.includes(">")
-      ? scene.split(">").map((id) => nameOf(id)).join(" \u2192 ")
-      : scene.split("+").map((id) => nameOf(id)).join(", ");
+      ? scene
+          .split(">")
+          .map((id) => nameOf(id))
+          .join(" \u2192 ")
+      : scene
+          .split("+")
+          .map((id) => nameOf(id))
+          .join(", ");
   const reordered = state.timeline.join() !== CODE_ORDER.join();
   const trimmed = state.timeline.filter((id) => isTrimmed(id, state));
   const sendCut = () => {
@@ -595,10 +606,7 @@ function Editor() {
   };
 
   // Everything Claude has been asked, newest first, with what is still waiting to go.
-  const asked = [
-    ...(state.outbox ?? []).map((item, i) => ({ ...item, id: `unsent-${i}`, status: "unsent" })).reverse(),
-    ...[...queue.items].reverse(),
-  ];
+  const asked = [...(state.outbox ?? []).map((item, i) => ({ ...item, id: `unsent-${i}`, status: "unsent" })).reverse(), ...[...queue.items].reverse()];
   // The list in the inspector is only about what is selected: this scene or
   // this transition. A new running order belongs to no scene, so it shows
   // everywhere until it is settled.
@@ -652,7 +660,11 @@ function Editor() {
     }).catch(() => setSaid("Could not reach the inbox. Try again in a moment."));
     if (status === "rejected") {
       setRedo((now) => ({ ...now, [item.scene ?? "film"]: item.id }));
-      setSaid(item.scene ? "Sent back and undone. Type what you wanted instead and press Enter." : "Sent back and undone. Tell Claude in the chat what you wanted instead.");
+      setSaid(
+        item.scene
+          ? "Sent back and undone. Type what you wanted instead and press Enter."
+          : "Sent back and undone. Tell Claude in the chat what you wanted instead.",
+      );
       clock.real.setTimeout(() => noteRef.current?.focus(), 0);
     } else {
       setSaid(status === "cancelled" ? "Cancelled. Claude will stop and undo anything half done." : "Approved.");
@@ -664,6 +676,13 @@ function Editor() {
     if (item.status !== "unsent") return review(item, "cancelled");
     const index = Number(String(item.id).replace("unsent-", ""));
     update((s) => ({ ...s, outbox: (s.outbox ?? []).filter((_, i) => i !== index) }));
+  };
+
+  /** Send a request that was not carried out again, as it was. One still open is called off first. */
+  const retry = (item) => {
+    if (["sent", "working"].includes(item.status)) review(item, "cancelled");
+    setRetried((now) => [...now, item.id]);
+    send(item.kind || (item.scene ? "note" : "film"), item.text, item.scene ?? null);
   };
 
   const reviewButtons = (item) => (
@@ -823,7 +842,15 @@ function Editor() {
             />
             <div className="ed-actions">
               {group.every((id) => state.timeline.includes(id)) ? null : (
-                <button type="button" onClick={() => place(group.filter((id) => !state.timeline.includes(id)), state.timeline.length)}>
+                <button
+                  type="button"
+                  onClick={() =>
+                    place(
+                      group.filter((id) => !state.timeline.includes(id)),
+                      state.timeline.length,
+                    )
+                  }
+                >
                   Add to the end of the film
                 </button>
               )}
@@ -837,38 +864,37 @@ function Editor() {
             </div>
 
             <>
-                {readyFor(selected) ? (
-                  <div className="ed-review">
-                    <strong>Ready for you</strong>
-                    <p className="ed-review__ask">You asked: {readyFor(selected).text}</p>
-                    {readyFor(selected).reply ? <p>{readyFor(selected).reply}</p> : null}
-                    {reviewButtons(readyFor(selected))}
-                  </div>
-                ) : null}
-                <p className="ed-what">{META[selected]?.what ?? "A scene in the code that the editor has no description for."}</p>
-                <p className="ed-copy">
-                  <span>On screen</span>
-                  {META[selected]?.copy ?? "Unknown"}
-                </p>
-                <p className="ed-copy">
-                  <span>Length</span>
-                  {lenOf(selected, state).toFixed(2)}s
-                  {isTrimmed(selected, state) ? `, trimmed from ${durOf(selected, state).toFixed(2)}s` : ""}
-                </p>
-                <label htmlFor="ed-note">Note</label>
-                <textarea
-                  id="ed-note"
-                  ref={noteRef}
-                  rows={4}
-                  value={state.notes[selected] || ""}
-                  placeholder="Type a note and press Enter. Claude makes the change."
-                  onKeyDown={onEnter((text) => {
-                    if (!text) return;
-                    sendNote(text, selected);
-                    update((s) => ({ ...s, notes: { ...s.notes, [selected]: "" } }));
-                  })}
-                  onChange={(event) => update((s) => ({ ...s, notes: { ...s.notes, [selected]: event.target.value } }))}
-                />
+              {readyFor(selected) ? (
+                <div className="ed-review">
+                  <strong>Ready for you</strong>
+                  <p className="ed-review__ask">You asked: {readyFor(selected).text}</p>
+                  {readyFor(selected).reply ? <p>{readyFor(selected).reply}</p> : null}
+                  {reviewButtons(readyFor(selected))}
+                </div>
+              ) : null}
+              <p className="ed-what">{META[selected]?.what ?? "A scene in the code that the editor has no description for."}</p>
+              <p className="ed-copy">
+                <span>On screen</span>
+                {META[selected]?.copy ?? "Unknown"}
+              </p>
+              <p className="ed-copy">
+                <span>Length</span>
+                {lenOf(selected, state).toFixed(2)}s{isTrimmed(selected, state) ? `, trimmed from ${durOf(selected, state).toFixed(2)}s` : ""}
+              </p>
+              <label htmlFor="ed-note">Note</label>
+              <textarea
+                id="ed-note"
+                ref={noteRef}
+                rows={4}
+                value={state.notes[selected] || ""}
+                placeholder="Type a note and press Enter. Claude makes the change."
+                onKeyDown={onEnter((text) => {
+                  if (!text) return;
+                  sendNote(text, selected);
+                  update((s) => ({ ...s, notes: { ...s.notes, [selected]: "" } }));
+                })}
+                onChange={(event) => update((s) => ({ ...s, notes: { ...s.notes, [selected]: event.target.value } }))}
+              />
             </>
 
             <div className="ed-actions">
@@ -884,8 +910,10 @@ function Editor() {
         )}
 
         <div className="ed-inspector__foot">
-          <h3>Sent to Claude</h3>
-          {shown.length === 0 ? <p className="ed-hint">Nothing sent for {focus?.includes(">") ? "this transition" : many ? "these scenes" : "this scene"} yet.</p> : null}
+          <h3>Sent to: {queue.model || "unknown model"}</h3>
+          {shown.length === 0 ? (
+            <p className="ed-hint">Nothing sent for {focus?.includes(">") ? "this transition" : many ? "these scenes" : "this scene"} yet.</p>
+          ) : null}
           <ol className="ed-queue">
             {shown.slice(0, 8).map((item) => (
               <li key={item.id} data-status={item.status}>
@@ -897,6 +925,13 @@ function Editor() {
                 <span className="ed-queue__text">{item.text}</span>
                 {item.reply ? <span className="ed-queue__reply">{item.reply}</span> : null}
                 {item.status === "ready" ? reviewButtons(item) : null}
+                {unmet(item) && !retried.includes(item.id) ? (
+                  <span className="ed-review__buttons">
+                    <button type="button" onClick={() => retry(item)}>
+                      Retry
+                    </button>
+                  </span>
+                ) : null}
                 {CANCELLABLE.includes(item.status) ? (
                   <button type="button" className="ed-queue__cancel" aria-label="Cancel this request" title="Cancel" onClick={() => cancel(item)}>
                     <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
@@ -967,17 +1002,6 @@ function Editor() {
               />
               <button
                 type="button"
-                className={`ed-clip__note${readyFor(id) ? " is-ready" : openFor(id) ? " is-open" : (state.notes[id] || "").trim() ? " has-text" : ""}`}
-                onClick={() => {
-                  if (readyFor(id)) return watch(readyFor(id));
-                  pick(id);
-                  clock.real.setTimeout(() => noteRef.current?.focus(), 0);
-                }}
-              >
-                {readyFor(id) ? "Ready!" : openFor(id) ? `${STATUS[openFor(id).status] ?? openFor(id).status}: ${openFor(id).text}` : (state.notes[id] || "").trim() || "+ note"}
-              </button>
-              <button
-                type="button"
                 className={`ed-cut${cutSel === id ? " is-selected" : ""}`}
                 aria-label={`Transition from ${nameOf(id)} to ${nameOf(nextOf(id), state)}`}
                 onClick={() => {
@@ -987,22 +1011,46 @@ function Editor() {
               >
                 <i />
               </button>
-              <button
-                type="button"
-                className={`ed-clip__note ed-clip__tnote${readyFor(cutKey(id)) ? " is-ready" : openFor(cutKey(id)) ? " is-open" : (state.tnotes?.[cutKey(id)] || "").trim() ? " has-text" : ""}`}
-                onClick={() => {
-                  if (readyFor(cutKey(id))) return watch(readyFor(cutKey(id)));
-                  setCutSel(id);
-                  clock.real.setTimeout(() => noteRef.current?.focus(), 0);
-                }}
-              >
-                {readyFor(cutKey(id))
-                  ? "Ready!"
-                  : openFor(cutKey(id))
-                    ? `${STATUS[openFor(cutKey(id)).status] ?? openFor(cutKey(id)).status}: ${openFor(cutKey(id)).text}`
-                    : (state.tnotes?.[cutKey(id)] || "").trim() || "+ transition"}{" "}
-                {"\u2192"}
-              </button>
+              {/* Under the clip: what is open on it or its transition. */}
+              <div className="ed-clip__foot">
+                <div className="ed-clip__open">
+                  {readyFor(id) || openFor(id) || (state.notes[id] || "").trim() ? (
+                    <button
+                      type="button"
+                      className={`ed-clip__note${readyFor(id) ? " is-ready" : openFor(id) ? " is-open" : (state.notes[id] || "").trim() ? " has-text" : ""}`}
+                      onClick={() => {
+                        if (readyFor(id)) return watch(readyFor(id));
+                        pick(id);
+                        clock.real.setTimeout(() => noteRef.current?.focus(), 0);
+                      }}
+                    >
+                      {readyFor(id)
+                        ? "Ready!"
+                        : openFor(id)
+                          ? `${STATUS[openFor(id).status] ?? openFor(id).status}: ${openFor(id).text}`
+                          : (state.notes[id] || "").trim()}
+                    </button>
+                  ) : null}
+                  {readyFor(cutKey(id)) || openFor(cutKey(id)) || (state.tnotes?.[cutKey(id)] || "").trim() ? (
+                    <button
+                      type="button"
+                      className={`ed-clip__note ed-clip__tnote${readyFor(cutKey(id)) ? " is-ready" : openFor(cutKey(id)) ? " is-open" : (state.tnotes?.[cutKey(id)] || "").trim() ? " has-text" : ""}`}
+                      onClick={() => {
+                        if (readyFor(cutKey(id))) return watch(readyFor(cutKey(id)));
+                        setCutSel(id);
+                        clock.real.setTimeout(() => noteRef.current?.focus(), 0);
+                      }}
+                    >
+                      {readyFor(cutKey(id))
+                        ? "Ready!"
+                        : openFor(cutKey(id))
+                          ? `${STATUS[openFor(cutKey(id)).status] ?? openFor(cutKey(id)).status}: ${openFor(cutKey(id)).text}`
+                          : (state.tnotes?.[cutKey(id)] || "").trim()}{" "}
+                      {"\u2192"}
+                    </button>
+                  ) : null}
+                </div>
+              </div>
             </div>,
             // While an end is dragged in, what it gives up stays open so nothing else moves.
             trimming?.id === id && trimming.gap > 0 ? <i key={`${id}-gap`} className="ed-trimgap" style={{ flexGrow: trimming.gap }} /> : null,
@@ -1010,6 +1058,7 @@ function Editor() {
           {state.timeline.length === 0 ? <p className="ed-hint">Drag a clip here to start the film.</p> : null}
           <span className="ed-playhead" ref={headRef} hidden />
         </div>
+        <span className="ed-mark">{"\u00a9"}</span>
       </section>
     </div>
   );
@@ -1021,9 +1070,7 @@ const FINE_FROM = 300;
 
 /** ?thumb=scene plays that scene alone, cropped for a clip thumbnail; &whole=1 shows the whole stage at half size. */
 function Thumb() {
-  const box = params.has("whole")
-    ? { left: 0, top: 0, width: film.stage.width / 2, height: film.stage.height / 2 }
-    : film.thumb;
+  const box = params.has("whole") ? { left: 0, top: 0, width: film.stage.width / 2, height: film.stage.height / 2 } : film.thumb;
   return (
     <div className="ed-thumb ed-player" style={box}>
       <film.Player />

@@ -820,3 +820,37 @@ body {
   border-radius: 7px;
   background: repeating-linear-gradient(-45deg, transparent 0 5px, color-mix(in srgb, var(--ed-soft) 22%, transparent) 5px 6px);
 }
+
+/* under each clip: open requests, when there are any */
+
+.ed-clip__foot {
+  flex: none;
+  height: 60px;
+  display: flex;
+  min-width: 0;
+}
+
+.ed-clip__open {
+  display: flex;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ed .ed-clip__open .ed-clip__note {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* the mark: bottom left of the timeline, and it stays there as the timeline scrolls */
+
+.ed-mark {
+  position: sticky;
+  left: 0;
+  display: block;
+  width: max-content;
+  margin-top: -16px;
+  color: var(--ed-soft);
+  font-size: 11px;
+  line-height: 16px;
+  pointer-events: none;
+}

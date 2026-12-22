@@ -12,11 +12,17 @@ Sizzler is a timeline editor for coded product films. The user directs by typing
 
 ## Taking notes from the editor
 
-Poll for new requests and verdicts while the editor is open:
+Wait for new requests and verdicts while the editor is open. `/__inbox/wait` answers the instant a note is submitted, so run it in a loop and act on each line as it arrives:
 
 ```
-while true; do curl -s -m 3 localhost:5310/__inbox/poll || true; sleep 1; done
+while true; do curl -s -m 620 "localhost:5310/__inbox/wait?model=YOUR%20MODEL" || sleep 1; done
 ```
+
+Use the film's own port if it is not 5310. Replace `YOUR%20MODEL` with your own model name, URL-encoded (e.g. `GPT-5%20Codex`, `Fable%205.2`): the editor shows it as "Sent to: <model>".
+
+If you cannot keep a loop running in the background, run the `curl` alone as a blocking command, handle what it prints, and run it again straight away. Do not check on a timer: a timed check makes the user wait for it.
+
+Notes only arrive while a session is holding that line open: the editor cannot wake a session. After a new session or a model change, start it again. Set a request to `working` as soon as you take it; one left at `sent` for 90 seconds is handed out again, marked `(again)`.
 
 For request N:
 
