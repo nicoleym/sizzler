@@ -301,6 +301,7 @@ body {
   grid-area: timeline;
   padding: 14px;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
 }
 
 .ed-track {

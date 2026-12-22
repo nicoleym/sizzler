@@ -129,6 +129,7 @@ function Editor() {
   const monitorRef = useRef(null);
   const trackRef = useRef(null);
   const headRef = useRef(null);
+  const zoomRef = useRef(1);
   const timeRef = useRef(null);
   const noteRef = useRef(null);
   const run = useRef({ id: state.timeline[0] ?? null, el: PENDING, start: performance.now(), solo: false, clean: true, order: state.timeline });
@@ -154,6 +155,7 @@ function Editor() {
     future.current = [];
   };
   const undoRef = useRef(null);
+  const deleteRef = useRef(null);
   undoRef.current = (again) => {
     const [from, to] = again ? [future, past] : [past, future];
     const cut = from.current.pop();
@@ -179,6 +181,46 @@ function Editor() {
     setPlaying(from);
     setPlayer((n) => n + 1);
   };
+
+  // Pinch (or Cmd/Ctrl + scroll) stretches the timeline around the pointer; it then scrolls sideways.
+  useEffect(() => {
+    const track = trackRef.current;
+    const pane = track?.parentElement;
+    if (!pane) return;
+    const zoomTo = (next, clientX) => {
+      next = Math.max(1, Math.min(MAX_ZOOM, next));
+      if (next === zoomRef.current) return;
+      const pad = track.offsetLeft;
+      const at = clientX - pane.getBoundingClientRect().left;
+      const frac = (pane.scrollLeft + at - pad) / track.offsetWidth;
+      zoomRef.current = next;
+      track.style.width = `${next * 100}%`;
+      pane.scrollLeft = frac * track.offsetWidth + pad - at;
+    };
+    const wheel = (e) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      zoomTo(zoomRef.current * Math.exp(-e.deltaY * 0.01), e.clientX);
+    };
+    // Safari reports a pinch as gesture events instead of a wheel.
+    let from = 1;
+    const gestureStart = (e) => {
+      e.preventDefault();
+      from = zoomRef.current;
+    };
+    const gestureChange = (e) => {
+      e.preventDefault();
+      zoomTo(from * e.scale, e.clientX);
+    };
+    pane.addEventListener("wheel", wheel, { passive: false });
+    pane.addEventListener("gesturestart", gestureStart);
+    pane.addEventListener("gesturechange", gestureChange);
+    return () => {
+      pane.removeEventListener("wheel", wheel);
+      pane.removeEventListener("gesturestart", gestureStart);
+      pane.removeEventListener("gesturechange", gestureChange);
+    };
+  }, []);
 
   // Follow the visual: which scene is on screen, and where the playhead is.
   useEffect(() => {
@@ -263,6 +305,9 @@ function Editor() {
       if (event.code === "Space") {
         event.preventDefault();
         if (!event.repeat) setPaused(clock.toggle());
+      } else if (event.code === "Backspace" || event.code === "Delete") {
+        event.preventDefault();
+        if (!event.repeat) deleteRef.current();
       } else if (event.code === "ArrowRight" && clock.paused) {
         event.preventDefault();
         clock.step();
@@ -361,6 +406,8 @@ function Editor() {
     if (ids.length === 1) pick(ids[0]);
     play(timeline[0], { timeline, solo: false });
   };
+  // Delete takes the selected clips out of the film; they wait in the bin.
+  deleteRef.current = () => shelve(group);
 
   /** A click selects one clip. Cmd-click adds or removes one; Shift-click takes the run from the first. */
   const select = (id, event) => {
@@ -438,6 +485,8 @@ function Editor() {
     const x0 = event.clientX;
     const before = cutOf(live.state);
     let to = from;
+    // Zoomed in far enough, the end moves in hundredths of a second rather than twentieths.
+    const steps = perSecond >= FINE_FROM ? 100 : 20;
     try {
       handle.setPointerCapture(event.pointerId);
     } catch {
@@ -445,7 +494,7 @@ function Editor() {
     }
     const move = (e) => {
       const want = from + (e.clientX - x0) / perSecond;
-      to = Math.max(Math.min(SHORTEST, full), Math.min(full, Math.round(want * 20) / 20));
+      to = Math.max(Math.min(SHORTEST, full), Math.min(full, Math.round(want * steps) / steps));
       setTrimming({ id, gap: Math.max(0, from - to) });
       update((s) => ({ ...s, trims: { ...s.trims, [id]: to } }));
     };
@@ -965,6 +1014,10 @@ function Editor() {
     </div>
   );
 }
+
+/** How far the timeline stretches, and the pixels per second from which trimming goes fine. */
+const MAX_ZOOM = 40;
+const FINE_FROM = 300;
 
 /** ?thumb=scene plays that scene alone, cropped for a clip thumbnail; &whole=1 shows the whole stage at half size. */
 function Thumb() {
